@@ -29,7 +29,7 @@ host works with 3 GB of swap added and smaller limits.
    apt repository. Add swap if the host has little memory.
 2. Copy this repository to `/opt/lfswap`, then in `/opt/lfswap/deploy`:
    ```sh
-   docker build -t lfswap/knots:29.4.2 knots
+   docker build -t lfswap/knots:29.5.1 knots
    docker build -t lfswap/tor:dev tor
    docker build -t lfswap/txindex-shim:dev ../shim
    docker build -t lfswap/donations:dev ../donations

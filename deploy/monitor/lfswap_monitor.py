@@ -15,6 +15,8 @@ Configuration, from deploy/.env (all optional):
   MONITOR_MAX_TIP_AGE_MIN alert when the newest block is older (default 120)
   MONITOR_REPEAT_HOURS    repeat an alert that is still true (default 6)
   MONITOR_HEARTBEAT_HOURS a message that the monitor runs (default 24, 0 off)
+  MONITOR_BOOT_GRACE_MIN  after the host boots, hold alerts this long while
+                          Knots, lnd and the backend start (default 15)
   DONATION_ADDRESS        set: also watch the donation services, and report
                           donations sent without replay protection
   MONITOR_SHA256_MAX_SAT  alert when the SHA256-donation wallet holds more
@@ -1193,6 +1195,15 @@ def send(env, title, text):
     return True
 
 
+def uptime_seconds():
+    """How long the host has been up, or None when unknown."""
+    try:
+        with open("/proc/uptime") as f:
+            return float(f.read().split()[0])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
 def main(argv):
     env = load_env(os.path.join(DEPLOY, ".env"))
     root = env.get("LFSWAP_ROOT", "/srv/lfswap")
@@ -1267,6 +1278,23 @@ def main(argv):
 
     if os.path.exists(os.path.join(root, "MIGRATED")):
         print(f"{stamp} this host was migrated away; nothing to watch")
+        return 0
+
+    # Just after a boot, Knots loads its block index, lnd its wallet and
+    # the backend waits for both (scripts/settle-backend.sh restarts it if
+    # needed): every check would fail and every startup error be read as
+    # an alert. Hold the alerts and skip those log lines; a check that is
+    # still failing after the grace alerts then.
+    grace = number(env, "MONITOR_BOOT_GRACE_MIN", 15)
+    up = uptime_seconds()
+    if not dry and grace and up is not None and up < grace * 60:
+        print(f"{stamp} the host booted {int(up // 60)} min ago; "
+              f"checking from {grace} min on")
+        state["logs_since"] = stamp
+        tmp = state_path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(state, f)
+        os.replace(tmp, state_path)
         return 0
 
     since = state.get("logs_since") or (now - datetime.timedelta(

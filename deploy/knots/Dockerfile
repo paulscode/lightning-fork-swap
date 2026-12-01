@@ -4,8 +4,8 @@
 # Base images by digest: a tag can be moved to other contents
 FROM debian:bookworm-slim@sha256:7c7b2c966bc9ee8cedfeef67e0e279108992c77681fa595db4a9d65c06ccc587
 
-ARG KNOTS_VERSION=29.4.2.knots20260508
-ARG KNOTS_SHA256=b59d0445a317e21a03dc29425db3aba79b27d5125230b1a2b1dce62e120827c5
+ARG KNOTS_VERSION=29.5.1.knots20260508
+ARG KNOTS_SHA256=7a15eca0ea948d3ec162e571551374ebe4b41e5c0daa88f58d48a03ef3f1b93a
 
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
     && curl -fsSLo /tmp/knots.tar.gz \

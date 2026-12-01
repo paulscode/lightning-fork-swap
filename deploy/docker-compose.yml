@@ -23,7 +23,7 @@ services:
   # (scripts/migrate/export.sh leaves a tombstone), so that nothing, lnd
   # above all, starts here again by accident.
   guard:
-    image: lfswap/knots:29.4.2
+    image: lfswap/knots:29.5.1
     security_opt: [no-new-privileges:true]
     entrypoint: ["sh", "-c", "if [ -f /srv/MIGRATED ]; then echo 'this host was migrated away:'; cat /srv/MIGRATED; exit 1; fi"]
     volumes:
@@ -31,7 +31,7 @@ services:
     restart: "no"
 
   knots:
-    image: lfswap/knots:29.4.2
+    image: lfswap/knots:29.5.1
     security_opt: [no-new-privileges:true]
     build: ./knots
     restart: unless-stopped

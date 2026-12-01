@@ -5,7 +5,7 @@ name: lfswap-user
 
 services:
   knots:
-    image: lfswap/knots:29.4.2
+    image: lfswap/knots:29.5.1
     restart: unless-stopped
     command:
       - -regtest

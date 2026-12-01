@@ -466,6 +466,12 @@ class RateLimits(unittest.TestCase):
                                body="x" * 10000)
         self.assertNotEqual(status, 413)
 
+    def test_a_compressed_body_is_refused(self):
+        for path in ("/v2/swap/reverse", "/donate/v1/sha256"):
+            status, _, _ = request("POST", path, body="{}",
+                                   headers={"Content-Encoding": "gzip"})
+            self.assertEqual(status, 415, path)
+
     def test_the_donations_api_is_limited(self):
         # Earlier tests used part of the burst: let it refill (2 a second)
         time.sleep(6)

@@ -23,7 +23,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 SHA256_BITCOIND=${SHA256_BITCOIND:-/mnt/Black/knots-sha256-framework/build/ks-31-093226b/bin/bitcoind}
 SHA256_CLI=$(dirname "$SHA256_BITCOIND")/bitcoin-cli
-KNOTS_IMAGE=${KNOTS_IMAGE:-lfswap/knots:29.4.2}
+KNOTS_IMAGE=${KNOTS_IMAGE:-lfswap/knots:29.5.1}
 name=lfswap-twochain-$$
 # When the BLAKE2b node's data rules end: as on mainnet, or long ago
 rdts_expiry=1819843200

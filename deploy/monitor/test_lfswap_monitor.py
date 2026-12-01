@@ -713,7 +713,7 @@ class MainTest(unittest.TestCase):
             f.write(f"LFSWAP_ROOT={self.root}\nNETWORK=mainnet\n"
                     "MONITOR_HEARTBEAT_HOURS=0\n" + extra)
 
-    def main(self, *argv, fail_send=False):
+    def main(self, *argv, fail_send=False, uptime=10**6):
         outputs = self.outputs
 
         def fake_send(env, title, text):
@@ -728,6 +728,7 @@ class MainTest(unittest.TestCase):
                 mock.patch.object(m, "Runner",
                                   lambda deploy: FakeRunner(outputs)), \
                 mock.patch.object(m, "send", fake_send), \
+                mock.patch.object(m, "uptime_seconds", lambda: uptime), \
                 mock.patch("sys.stdout"), mock.patch("sys.stderr"):
             return m.main(list(argv))
 
@@ -745,6 +746,18 @@ class MainTest(unittest.TestCase):
         self.assertIn("lnd:peers", self.state()["active"])
         self.assertEqual(self.main(), 0)
         self.assertEqual(len(self.sent), 1)
+
+    def test_alerts_wait_until_the_host_has_been_up_a_while(self):
+        self.write_env("ALERT_WEBHOOK_URL=https://example.invalid/hook\n")
+        self.outputs[("lnd", "getinfo")] = json.dumps(
+            {"synced_to_chain": True, "num_peers": 0, "block_height": 976000})
+        self.assertEqual(self.main(uptime=300), 0)
+        self.assertEqual(self.sent, [])
+        # The boot's log lines are skipped, not read later
+        self.assertIn("logs_since", self.state())
+        self.assertEqual(self.main(uptime=16 * 60), 0)
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("lnd has 0 peers", self.sent[0][1])
 
     def test_a_failed_send_is_retried_next_run(self):
         self.write_env("ALERT_WEBHOOK_URL=https://example.invalid/hook\n")

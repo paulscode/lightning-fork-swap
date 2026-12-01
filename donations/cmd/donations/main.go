@@ -165,6 +165,13 @@ func runWorker(ctx context.Context, logger *log.Logger) error {
 		Addresses: addresses, Now: time.Now, Logger: logger,
 		// Channel donations' addresses, when there are any
 		MoreAddresses: func(ctx context.Context) ([]string, error) {
+			// The table exists once channel donations were turned on; ask
+			// first, rather than have postgres log an error every pass
+			var exists bool
+			if err := db.Pool.QueryRow(ctx,
+				`SELECT to_regclass('channel_orders') IS NOT NULL`).Scan(&exists); err != nil || !exists {
+				return nil, err
+			}
 			rows, err := db.Pool.Query(ctx, `SELECT address FROM channel_orders
 				WHERE address IS NOT NULL`)
 			if err != nil {
