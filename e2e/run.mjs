@@ -640,6 +640,55 @@ const lateCancel = scenario('late-cancel-probe', async () => {
   throw new Error(`${report}; claim by script path after the cancel: ${accept.allowed ? 'ACCEPTED — the attack works' : 'refused: ' + accept['reject-reason']}`);
 });
 
+// The swap node restarts while it pays a submarine swap's invoice: the user's
+// node holds the payment (a hold invoice) across the restart, then settles
+// it. The service must notice the success and claim the lockup; before, the
+// payment was no longer watched and the user could refund after the timeout.
+const restartWhilePaying = scenario('restart-while-paying', async () => {
+  const amount = 50_000;
+  const preimage = randomBytes(32);
+  const hash = crypto.sha256(preimage).toString('hex');
+  const invoice = lncli('lnd-user', 'addholdinvoice', hash, '--amt', String(amount)).payment_request;
+  const { swap, keys } = await createSubmarine(invoice);
+  lockUp(swap);
+  mine(LOCKUP_CONFIRMATIONS);
+
+  await waitFor('the payment held by the user', async () =>
+    lncli('lnd-user', 'lookupinvoice', hash).state === 'ACCEPTED');
+  // Past the backend's ten seconds of waiting on the send itself
+  await sleep(15_000);
+  // The payment is in flight (the user's node holds it); the public status
+  // can still read transaction.confirmed
+  const before = (await status(swap.id)).status;
+  if (!['transaction.confirmed', 'invoice.pending'].includes(before)) {
+    throw new Error(`expected the payment in flight, got ${before}`);
+  }
+
+  compose('restart', 'lnd-swap');
+  await waitFor('lnd-swap back', async () => {
+    try {
+      return lncli('lnd-swap', 'getinfo').synced_to_chain === true;
+    } catch {
+      return false;
+    }
+  });
+  await ensureChannels();
+
+  lncli('lnd-user', 'settleinvoice', preimage.toString('hex'));
+  await waitStatus(swap.id, ['invoice.paid', 'transaction.claim.pending', 'transaction.claimed'],
+    { timeoutMs: 600_000 });
+  if ((await status(swap.id)).status === 'invoice.paid') {
+    sweep();
+  }
+  const s = await waitStatus(swap.id, ['transaction.claim.pending', 'transaction.claimed']);
+  if (s === 'transaction.claim.pending') {
+    await cooperateOnClaim(swap, keys, invoice);
+  }
+  mine(1);
+  await waitStatus(swap.id, 'transaction.claimed', { mineEvery: 10_000 });
+  return `the payment made across an lnd restart was noticed and ${swap.expectedAmount} sat claimed`;
+});
+
 // --- run -------------------------------------------------------------------
 
 // The two nodes' channels are private, so after a restart neither knows
@@ -658,7 +707,7 @@ const ensureChannels = async () => {
 };
 await ensureChannels();
 
-const all = [rdtsActive, coinbaseLockup, reverse, submarine, refusesSha256Invoice, cooperativeRefund, timeoutRefund, rescan, unrecordedLockupRestart, unrecordedLockupBlock];
+const all = [rdtsActive, coinbaseLockup, reverse, submarine, refusesSha256Invoice, cooperativeRefund, timeoutRefund, rescan, unrecordedLockupRestart, unrecordedLockupBlock, restartWhilePaying];
 const wanted = process.argv.slice(2);
 const probes = [lateCancel, retentionSetup, retentionCheck];
 const chosen = wanted.length ? [...all, ...probes].filter((s) => wanted.includes(s.name)) : all;
