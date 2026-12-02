@@ -124,6 +124,9 @@ class FakeRunner:
     def http_get(self, url):
         return self.lookup(("http", url.rsplit("/", 1)[1]))
 
+    def http_answers(self, url, timeout=10):
+        return self.outputs.get(("answers", url), True)
+
 
 GRAPH_META = "/srv/lfswap/graph/meta.json"
 
@@ -874,6 +877,20 @@ class SendTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SidecarTest(unittest.TestCase):
+    URL = "http://127.0.0.1:9005/v2/swap/submarine/stats/BTC/BTC"
+
+    def test_a_sidecar_that_does_not_answer_is_noticed(self):
+        outputs = healthy()
+        outputs[("answers", self.URL)] = False
+        alerts, _ = run(outputs)
+        self.assertIn("api:sidecar", alerts)
+
+    def test_a_sidecar_that_answers_says_nothing(self):
+        alerts, _ = run(healthy())
+        self.assertNotIn("api:sidecar", alerts)
 
 
 class CompactionRoomTest(unittest.TestCase):

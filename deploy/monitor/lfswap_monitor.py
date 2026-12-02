@@ -61,6 +61,7 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -208,6 +209,16 @@ class Runner:
     def http_get(self, url):
         with urllib.request.urlopen(url, timeout=20) as response:
             return response.read().decode()
+
+    def http_answers(self, url, timeout=10):
+        """Whether anything answers HTTP at url in time, even with an error"""
+        try:
+            with urllib.request.urlopen(url, timeout=timeout):
+                return True
+        except urllib.error.HTTPError:
+            return True
+        except (urllib.error.URLError, OSError):
+            return False
 
 
 class Monitor:
@@ -369,6 +380,19 @@ class Monitor:
                     f"The API offers no {kind} swaps (is the backend "
                     "connected to lnd? docker compose restart boltz)",
                 )
+
+    def check_sidecar(self):
+        # The sidecar (boltzr) serves the WebSocket, rescue and restore, and
+        # the backend asks it about every new swap and payment: when it
+        # stops answering (it spun at full CPU after lnd restarted, before
+        # 2026-12), no swap can be created, yet the pairs still answer
+        if not self.runner.http_answers(
+                "http://127.0.0.1:9005/v2/swap/submarine/stats/BTC/BTC"):
+            self.add(
+                "api:sidecar",
+                "The backend's sidecar does not answer: new swaps and "
+                "payments wait on it (docker compose restart boltz)",
+            )
 
     def check_swaps(self):
         height = self.height
@@ -836,6 +860,7 @@ class Monitor:
             ("wallet", self.check_wallet),
             ("lnd", self.check_lnd),
             ("pairs", self.check_pairs),
+            ("sidecar", self.check_sidecar),
             ("swaps", self.check_swaps),
             ("donations", self.check_donations),
             ("channel donations", self.check_channel_donations),
