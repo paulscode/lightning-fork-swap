@@ -10,7 +10,7 @@
 	notifempty
 	compress
 	delaycompress
-	create 0640 root adm
+	create 0640 www-data adm
 	sharedscripts
 	postrotate
 		invoke-rc.d nginx rotate >/dev/null 2>&1 || true
