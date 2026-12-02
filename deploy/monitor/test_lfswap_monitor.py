@@ -879,6 +879,60 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class FloodTest(unittest.TestCase):
+    def test_a_burst_of_one_warning_is_one_alert(self):
+        outputs = healthy()
+        outputs[("logs", "boltz")] = "".join(
+            f"2026-12-02T02:18:{i % 60:02d}.{i:06d}Z  WARN boltzr::chain: "
+            f"BTC transaction stream lagged behind by {i} messages\n"
+            for i in range(2500))
+        alerts, _ = run(outputs)
+        logs = [a for k, a in alerts.items() if k.startswith("log:")]
+        self.assertEqual(len(logs), 1)
+        self.assertIn("(and 2499 more like it)", logs[0].text)
+
+    def test_different_warnings_are_separate_alerts(self):
+        outputs = healthy()
+        outputs[("logs", "boltz")] = (
+            "a: stream lagged behind by 4 messages\n"
+            "b: Claim of Swap x failed\n"
+            "c: stream lagged behind by 5 messages\n")
+        alerts, _ = run(outputs)
+        self.assertEqual(len([k for k in alerts if k.startswith("log:")]), 2)
+
+    def test_a_message_lists_25_lines_at_most(self):
+        outcome = {"new": [m.Alert(f"k{i}", f"alert {i}") for i in range(100)],
+                   "repeated": [], "cleared": [], "heartbeat": False}
+        _, text = m.message(outcome, 100)
+        self.assertEqual(len(text.splitlines()), 26)
+        self.assertIn("and 75 more", text)
+        _, full = m.message(outcome, 100, max_lines=None)
+        self.assertEqual(len(full.splitlines()), 100)
+
+    def test_one_run_sends_three_chat_messages_at_most(self):
+        sent = []
+
+        class Response:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def urlopen(request, timeout):
+            sent.append(request)
+            return Response()
+
+        env = {"ALERT_WEBHOOK_URL": "https://example.invalid/bot/sendMessage",
+               "ALERT_WEBHOOK_KIND": "telegram",
+               "ALERT_TELEGRAM_CHAT_ID": "1"}
+        with mock.patch.object(m.urllib.request, "urlopen", urlopen):
+            m.send(env, "title", "x" * 50_000)
+        self.assertEqual(len(sent), 3)
+
+
 class SidecarTest(unittest.TestCase):
     URL = "http://127.0.0.1:9005/v2/swap/submarine/stats/BTC/BTC"
 

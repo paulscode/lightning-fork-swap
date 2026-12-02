@@ -707,12 +707,24 @@ class Monitor:
                 service, timeout=120,
             )
             compiled = [re.compile(p, re.IGNORECASE) for p in patterns]
+            # One alert per pattern and run, not per line: a burst of one
+            # warning (2,500 "lagged behind" while Knots revalidated, on
+            # 2026-12-02) made 2,500 alerts and flooded the chat
+            matched = {}
             for line in out.splitlines():
                 line = ANSI.sub("", line).strip()
-                if any(p.search(line) for p in compiled):
-                    digest = hashlib.sha256(line.encode()).hexdigest()[:16]
-                    self.add(f"log:{digest}", f"{label}: {line[:400]}",
-                             event=True)
+                for index, pattern in enumerate(compiled):
+                    if pattern.search(line):
+                        matched.setdefault(index, []).append(line)
+                        break
+            for index, lines in sorted(matched.items()):
+                first = lines[0]
+                digest = hashlib.sha256(
+                    f"{service}:{index}:{first}".encode()).hexdigest()[:16]
+                more = (f" (and {len(lines) - 1} more like it)"
+                        if len(lines) > 1 else "")
+                self.add(f"log:{digest}", f"{label}: {first[:400]}{more}",
+                         event=True)
 
     def check_host(self, root):
         usage = self.runner.disk_usage("/")
@@ -1135,7 +1147,12 @@ def plan(alerts, state, now, repeat_hours, heartbeat_hours):
     )
 
 
-def message(outcome, active_count):
+# Lines in one message at most: a message is one chat message, whatever
+# happens (the rest are in monitor.log)
+MESSAGE_MAX_LINES = 25
+
+
+def message(outcome, active_count, max_lines=MESSAGE_MAX_LINES):
     lines = []
     for alert in outcome["new"]:
         lines.append(f"NEW {alert.text}")
@@ -1143,6 +1160,9 @@ def message(outcome, active_count):
         lines.append(f"STILL {alert.text}")
     for alert in outcome["cleared"]:
         lines.append(f"CLEARED {alert.text}")
+    if max_lines is not None and len(lines) > max_lines:
+        lines = lines[:max_lines] + [
+            f"... and {len(lines) - max_lines} more (monitor.log has them)"]
     if not lines:
         if outcome["heartbeat"]:
             return "Lightning Fork Swap monitor", (
@@ -1177,6 +1197,7 @@ def payload(kind, title, text, env):
 
 # What fits in one message, title included, for the kinds that cut longer ones
 MESSAGE_LIMITS = {"discord": 1900, "telegram": 3900}
+SEND_MAX_PIECES = 3
 
 
 def split_text(text, limit):
@@ -1208,6 +1229,10 @@ def send(env, title, text):
     kind = env.get("ALERT_WEBHOOK_KIND", "json")
     limit = MESSAGE_LIMITS.get(kind)
     pieces = split_text(text, limit - len(title) - 16) if limit else [text]
+    # Three chat messages a run at most, whatever the text
+    if len(pieces) > SEND_MAX_PIECES:
+        pieces = pieces[:SEND_MAX_PIECES]
+        pieces[-1] += "\n... (cut; monitor.log has the rest)"
     for number, piece in enumerate(pieces, 1):
         part = title if len(pieces) == 1 else \
             f"{title} ({number}/{len(pieces)})"
@@ -1344,7 +1369,9 @@ def main(argv):
         return 0
 
     if msg:
-        print(f"{stamp} {msg[0]}\n{msg[1]}")
+        # The whole list in the log, the capped one in the chat
+        full = message(outcome, len(new_state["active"]), max_lines=None)
+        print(f"{stamp} {full[0]}\n{full[1]}")
         try:
             send(env, *msg)
             # Any message, sent or only logged, shows the monitor runs

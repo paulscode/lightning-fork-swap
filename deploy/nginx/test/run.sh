@@ -63,7 +63,8 @@ render() {
 		-e "s#root /srv/lfswap/webapp;#root /t/webapp;#" \
 		-e "s#root /srv/lfswap;#root /t;#" \
 		-e "s#server 127.0.0.1:\(900[145]\|9010\)#server mock:\1#" \
-		-e "s#https://mempool.guide/api/#https://mempool.guide:$explorer_port/api/#" \
+		-e "s#set \$lfswap_explorer mempool.guide;#set \$lfswap_explorer mempool.guide:$explorer_port;#" \
+		-e "s#resolver 8.8.8.8 1.1.1.1 ipv6=off valid=300s;#resolver 127.0.0.11 valid=10s;#" \
 		-e "s#/etc/nginx/njs/lfswap_privacy.js#/t/lfswap_privacy.js#" \
 		-e "s#/etc/nginx/lfswap-tag-key.conf#/t/tag-key.conf#" \
 		-e "s#/var/log/nginx/access.log#/logs/access.log#" \
@@ -95,6 +96,19 @@ for n in nginx untrusted; do
 		exit 1
 	fi
 done
+
+# The site loads when the explorer's name does not resolve (it is looked
+# up per request): a slow or failing DNS must not stop nginx
+sed "s#set \$lfswap_explorer mempool.guide:8443;#set \$lfswap_explorer explorer.invalid;#" \
+	site.conf > site-nodns.conf
+if ! docker run --rm --network "$id" -v "$work:/t:ro" \
+	-v "$work/site-nodns.conf:/etc/nginx/conf.d/default.conf:ro" \
+	-v "$work/nginx.conf:/etc/nginx/nginx.conf:ro" -v "$work/logs-nginx:/logs" \
+	"$NGINX_IMAGE" nginx -t >/dev/null 2>&1; then
+	echo "FAIL: the site does not load without the explorer's name" >&2
+	exit 1
+fi
+echo "ok: the site loads without the explorer's name"
 
 docker run --rm --network "$id" -v "$here/tests.py:/tests.py:ro" \
 	-v "$work/logs-nginx:/logs:ro" "$PYTHON_IMAGE" python3 /tests.py
