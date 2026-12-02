@@ -6,6 +6,8 @@ name: lfswap-regtest
 
 x-lnd: &lnd
   image: paulscode/lightning-fork:0.21.8-beta-blake2b.24.4@sha256:b5ffccc0ae75650ab257644f68e472be5fb08c144c49d421964d8eaeb1088490
+  # The workstation may hold the arm64 copy under the same digest
+  platform: linux/amd64
   restart: unless-stopped
   depends_on: [knots]
 
