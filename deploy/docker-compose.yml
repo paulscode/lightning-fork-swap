@@ -82,7 +82,7 @@ services:
     mem_limit: 128m
 
   lnd:
-    image: paulscode/lightning-fork:0.21.3-beta-blake2b.17@sha256:1922383540d5545d67f0089149254eb0a23360e73c9d754b85f061a6485596f6
+    image: paulscode/lightning-fork:0.21.8-beta-blake2b.24.4@sha256:b5ffccc0ae75650ab257644f68e472be5fb08c144c49d421964d8eaeb1088490
     security_opt: [no-new-privileges:true]
     restart: unless-stopped
     stop_grace_period: 2m
@@ -102,14 +102,13 @@ services:
     # Plain TCP listeners instead of Multipath TCP, which Go 1.24 and later
     # use by default. The published remote-root exploit for the kernel bug
     # CVE-2026-98432 needs an MPTCP listener, and 9735 is open to the
-    # internet. Two layers, either enough alone: GODEBUG for lnd, and the
-    # sysctl for anything else opening a socket in this network namespace
-    # (the host's own value does not reach it). GODEBUG replaces the image's
-    # value, so its netdns=cgo is carried over. The kernel bug itself is
-    # fixed by a kernel update, and the IP-options drop in nftables.conf
-    # blocks its trigger on every port meanwhile.
+    # internet. Lightning Fork turns them off itself since .21.2; these stay
+    # as a second and third layer: GODEBUG for lnd, and the sysctl for
+    # anything else opening a socket in this network namespace (the host's
+    # own value does not reach it). The host's kernel is fixed (6.1.192), and
+    # the IP-options drop in nftables.conf blocks the trigger on every port.
     environment:
-      GODEBUG: netdns=cgo,multipathtcp=0
+      GODEBUG: multipathtcp=0
     sysctls:
       net.mptcp.enabled: 0
     volumes:

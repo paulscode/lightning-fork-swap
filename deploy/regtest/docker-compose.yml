@@ -5,7 +5,7 @@
 name: lfswap-regtest
 
 x-lnd: &lnd
-  image: paulscode/lightning-fork:0.21.3-beta-blake2b.17@sha256:1922383540d5545d67f0089149254eb0a23360e73c9d754b85f061a6485596f6
+  image: paulscode/lightning-fork:0.21.8-beta-blake2b.24.4@sha256:b5ffccc0ae75650ab257644f68e472be5fb08c144c49d421964d8eaeb1088490
   restart: unless-stopped
   depends_on: [knots]
 
